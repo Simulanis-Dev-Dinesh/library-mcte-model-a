@@ -26,3 +26,7 @@ wazuh_manager_ca_path: ""
 
 # Service configuration.
 wazuh_agent_enabled: true
+
+# When false, skip hard-fail if Manager (e.g. Azure 10.10.1.17) is not
+# reachable from this OpenStack sandbox network. Identity/labels can still apply.
+wazuh_require_manager_reachable: false

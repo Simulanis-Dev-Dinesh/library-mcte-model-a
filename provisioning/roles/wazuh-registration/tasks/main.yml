@@ -54,6 +54,8 @@
     port: "{{ wazuh_manager_port }}"
     timeout: "{{ wazuh_connection_timeout }}"
     state: started
+  register: wazuh_manager_port_check
+  failed_when: wazuh_require_manager_reachable | bool and wazuh_manager_port_check is failed
 
 - name: Verify Manager registration port
   ansible.builtin.wait_for:
@@ -61,7 +63,27 @@
     port: "{{ wazuh_registration_port }}"
     timeout: "{{ wazuh_connection_timeout }}"
     state: started
+  register: wazuh_registration_port_check
   when: wazuh_registration_required | bool
+  failed_when: >-
+    wazuh_require_manager_reachable | bool and
+    wazuh_registration_port_check is failed
+
+- name: Record Manager reachability
+  ansible.builtin.set_fact:
+    wazuh_manager_reachable: >-
+      {{
+        (wazuh_manager_port_check is succeeded) and
+        (
+          (not wazuh_registration_required | bool) or
+          (wazuh_registration_port_check is succeeded)
+        )
+      }}
+
+- name: Skip enrollment when Manager is unreachable
+  ansible.builtin.set_fact:
+    wazuh_registration_required: false
+  when: not (wazuh_manager_reachable | bool)
 
 - name: Read existing Manager address
   ansible.builtin.command:
@@ -163,6 +185,7 @@
   ansible.builtin.stat:
     path: "{{ wazuh_client_keys_file }}"
   register: wazuh_registered_keys
+  when: wazuh_manager_reachable | bool
 
 - name: Confirm successful key generation
   ansible.builtin.assert:
@@ -170,12 +193,13 @@
       - wazuh_registered_keys.stat.exists
       - wazuh_registered_keys.stat.size | default(0) | int > 0
     fail_msg: "Wazuh Agent registration key is missing or empty."
+  when: wazuh_manager_reachable | bool
 
 - name: Enable and start Wazuh Agent
   ansible.builtin.systemd:
     name: "{{ wazuh_agent_service }}"
     enabled: "{{ wazuh_agent_enabled }}"
-    state: started
+    state: "{{ 'started' if (wazuh_manager_reachable | bool) else 'stopped' }}"
 
 - name: Apply pending configuration changes
   ansible.builtin.meta: flush_handlers
@@ -188,6 +212,8 @@
       - "{{ wazuh_agent_service }}"
   register: wazuh_service_status
   changed_when: false
+  failed_when: false
+  when: wazuh_manager_reachable | bool
 
 - name: Display Wazuh configuration summary
   ansible.builtin.debug:
@@ -195,6 +221,7 @@
       - "Agent name: {{ wazuh_agent_name }}"
       - "Manager address: {{ wazuh_manager_address }}"
       - "Communication port: {{ wazuh_manager_port }}"
+      - "Manager reachable: {{ wazuh_manager_reachable }}"
       - "New registration required: {{ wazuh_registration_required }}"
-      - "Registration key: Present"
-      - "Service status: {{ wazuh_service_status.stdout }}"
+      - "Registration key: {{ 'Present' if (wazuh_manager_reachable | bool) else 'Skipped (manager unreachable)' }}"
+      - "Service status: {{ wazuh_service_status.stdout | default('n/a') }}"
