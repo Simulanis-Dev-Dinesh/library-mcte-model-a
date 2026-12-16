@@ -1,5 +1,6 @@
 # MCTE Model A — one shared arena (Blue enclave + Red/C2) for a Red vs Blue pair.
-# Images/flavors matched to Azure CRCZP OpenStack (172.30.0.133 / host-cz Glance).
+# Images: Azure CRCZP Glance images with property wazuh_agent=true
+# (baked by openstack-wazuh-agent-images). Flavor must meet min_ram=4096.
 #
 # Adapted from https://github.com/cyberrangecz/library-demo-training
 
@@ -9,34 +10,34 @@ hosts:
   # --- Blue enclave (defenders) ---
   - name: web-portal
     base_box:
-      image: ubuntu-noble-x86_64
+      image: Ubuntu-Linux-Workstation
       mgmt_user: ubuntu
-    flavor: standard.small
+    flavor: mcte.webdashboard
 
   - name: siem
     base_box:
-      image: ubuntu-noble-x86_64
+      image: Ubuntu-SecurityMonitoring-Server
       mgmt_user: ubuntu
-    flavor: standard.small
+    flavor: mcte.webdashboard
 
   - name: analyst
     base_box:
-      image: ubuntu-noble-x86_64
+      image: Ubuntu-Linux-Workstation
       mgmt_user: ubuntu
-    flavor: standard.small
+    flavor: mcte.webdashboard
 
   # --- Red / C2 enclave (attackers) ---
   - name: attacker
     base_box:
-      image: ubuntu-noble-x86_64
+      image: Ubuntu-Linux-Workstation
       mgmt_user: ubuntu
-    flavor: standard.small
+    flavor: mcte.webdashboard
 
   - name: c2
     base_box:
-      image: ubuntu-noble-x86_64
+      image: Ubuntu-Linux-Workstation
       mgmt_user: ubuntu
-    flavor: standard.small
+    flavor: mcte.webdashboard
 
 routers:
   - name: edge

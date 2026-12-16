@@ -23,11 +23,11 @@ Adapted from the public [library-demo-training](https://github.com/cyberrangecz/
 
 | Host | Side | Image (Glance) | Role |
 |------|------|----------------|------|
-| `web-portal` | Blue | `ubuntu-noble-x86_64` | DMZ target (telnet lab from demo-training) |
-| `siem` | Blue | `ubuntu-noble-x86_64` | Monitoring |
-| `analyst` | Blue | `ubuntu-noble-x86_64` | Defender workstation |
-| `attacker` | Red | `ubuntu-noble-x86_64` | Shared attack box (+ nmap/hydra via playbook) |
-| `c2` | Red | `ubuntu-noble-x86_64` | Shared C2 / tooling |
+| `web-portal` | Blue | `Ubuntu-Linux-Workstation` | DMZ target (telnet lab; Wazuh baked) |
+| `siem` | Blue | `Ubuntu-SecurityMonitoring-Server` | Monitoring (Wazuh baked) |
+| `analyst` | Blue | `Ubuntu-Linux-Workstation` | Defender workstation (Wazuh baked) |
+| `attacker` | Red | `Ubuntu-Linux-Workstation` | Shared attack box (+ nmap/hydra) |
+| `c2` | Red | `Ubuntu-Linux-Workstation` | Shared C2 / tooling |
 | `edge` | — | `debian-12-x86_64` | Router |
 
 > Images are matched to the CRCZP LAN cloud catalog. Swap in `Kali-Linux-RedTeam-Workstation` / larger flavors when quotas allow.
