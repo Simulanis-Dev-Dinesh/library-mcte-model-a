@@ -1,9 +1,7 @@
 # MCTE Model A — one shared arena (Blue enclave + Red/C2) for a Red vs Blue pair.
-# Pool size = 1 per concurrent exercise. All Blue players share blue hosts;
-# all Red players share red hosts (Guacamole/SSH via CyberRangeCZ).
+# Images/flavors matched to CRCZP LAN OpenStack (192.168.1.41) Glance catalog.
 #
 # Adapted from https://github.com/cyberrangecz/library-demo-training
-# for Simulanis MCTE / Critical Range–style CDX (shared sandbox per side).
 
 name: mcte-model-a-cdx
 
@@ -11,32 +9,32 @@ hosts:
   # --- Blue enclave (defenders) ---
   - name: web-portal
     base_box:
-      image: Ubuntu-Linux-Workstation
+      image: wazuh-agent-ubuntu
       mgmt_user: ubuntu
     flavor: standard.small
 
   - name: siem
     base_box:
-      image: Ubuntu-SecurityMonitoring-Server
+      image: wazuh-agent-ubuntu
       mgmt_user: ubuntu
     flavor: standard.small
 
   - name: analyst
     base_box:
-      image: Ubuntu-Linux-Workstation
+      image: wazuh-agent-ubuntu
       mgmt_user: ubuntu
     flavor: standard.small
 
   # --- Red / C2 enclave (attackers) ---
   - name: attacker
     base_box:
-      image: Ubuntu-Linux-Workstation
+      image: wazuh-agent-ubuntu
       mgmt_user: ubuntu
     flavor: standard.small
 
   - name: c2
     base_box:
-      image: Ubuntu-Linux-Workstation
+      image: wazuh-agent-ubuntu
       mgmt_user: ubuntu
     flavor: standard.small
 
