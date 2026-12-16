@@ -55,7 +55,8 @@
     timeout: "{{ wazuh_connection_timeout }}"
     state: started
   register: wazuh_manager_port_check
-  failed_when: wazuh_require_manager_reachable | bool and wazuh_manager_port_check is failed
+  ignore_errors: true
+  failed_when: false
 
 - name: Verify Manager registration port
   ansible.builtin.wait_for:
@@ -64,21 +65,29 @@
     timeout: "{{ wazuh_connection_timeout }}"
     state: started
   register: wazuh_registration_port_check
+  ignore_errors: true
+  failed_when: false
   when: wazuh_registration_required | bool
-  failed_when: >-
-    wazuh_require_manager_reachable | bool and
-    wazuh_registration_port_check is failed
 
 - name: Record Manager reachability
   ansible.builtin.set_fact:
+    # wait_for sets msg="Timeout..." on failure; do not use `is succeeded`
+    # after failed_when:false (that marks the task OK incorrectly).
     wazuh_manager_reachable: >-
       {{
-        (wazuh_manager_port_check is succeeded) and
+        ('Timeout' not in (wazuh_manager_port_check.msg | default(''))) and
         (
           (not wazuh_registration_required | bool) or
-          (wazuh_registration_port_check is succeeded)
+          ('Timeout' not in (wazuh_registration_port_check.msg | default('')))
         )
       }}
+
+- name: Fail when Manager is required but unreachable
+  ansible.builtin.fail:
+    msg: "Wazuh Manager {{ wazuh_manager_address }} is unreachable."
+  when:
+    - wazuh_require_manager_reachable | bool
+    - not (wazuh_manager_reachable | bool)
 
 - name: Skip enrollment when Manager is unreachable
   ansible.builtin.set_fact:
