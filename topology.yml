@@ -1,0 +1,102 @@
+# MCTE Model A — one shared arena (Blue enclave + Red/C2) for a Red vs Blue pair.
+# Pool size = 1 per concurrent exercise. All Blue players share blue hosts;
+# all Red players share red hosts (Guacamole/SSH via CyberRangeCZ).
+#
+# Adapted from https://github.com/cyberrangecz/library-demo-training
+# for Simulanis MCTE / Critical Range–style CDX (shared sandbox per side).
+
+name: mcte-model-a-cdx
+
+hosts:
+  # --- Blue enclave (defenders) ---
+  - name: web-portal
+    base_box:
+      image: Ubuntu-Linux-Workstation
+      mgmt_user: ubuntu
+    flavor: standard.small
+
+  - name: siem
+    base_box:
+      image: Ubuntu-SecurityMonitoring-Server
+      mgmt_user: ubuntu
+    flavor: standard.small
+
+  - name: analyst
+    base_box:
+      image: Ubuntu-Linux-Workstation
+      mgmt_user: ubuntu
+    flavor: standard.small
+
+  # --- Red / C2 enclave (attackers) ---
+  - name: attacker
+    base_box:
+      image: Ubuntu-Linux-Workstation
+      mgmt_user: ubuntu
+    flavor: standard.small
+
+  - name: c2
+    base_box:
+      image: Ubuntu-Linux-Workstation
+      mgmt_user: ubuntu
+    flavor: standard.small
+
+routers:
+  - name: edge
+    base_box:
+      image: debian-12-x86_64
+      mgmt_user: debian
+    flavor: standard.small
+
+wan:
+  name: wan
+  cidr: 100.64.50.0/24
+
+networks:
+  - name: blue-dmz
+    cidr: 10.50.10.0/24
+  - name: blue-lan
+    cidr: 10.50.11.0/24
+  - name: red-lan
+    cidr: 10.50.20.0/24
+
+net_mappings:
+  - host: web-portal
+    network: blue-dmz
+    ip: 10.50.10.10
+  - host: siem
+    network: blue-lan
+    ip: 10.50.11.20
+  - host: analyst
+    network: blue-lan
+    ip: 10.50.11.30
+  - host: attacker
+    network: red-lan
+    ip: 10.50.20.10
+  - host: c2
+    network: red-lan
+    ip: 10.50.20.20
+
+router_mappings:
+  - router: edge
+    network: blue-dmz
+    ip: 10.50.10.1
+  - router: edge
+    network: blue-lan
+    ip: 10.50.11.1
+  - router: edge
+    network: red-lan
+    ip: 10.50.20.1
+
+groups:
+  - name: blue-linux
+    nodes:
+      - web-portal
+      - siem
+      - analyst
+  - name: red-linux
+    nodes:
+      - attacker
+      - c2
+  - name: blue-targets
+    nodes:
+      - web-portal

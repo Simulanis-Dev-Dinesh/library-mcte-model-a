@@ -1,0 +1,93 @@
+---
+- name: Ensure package log file exists
+  ansible.builtin.file:
+    path: /var/log/dpkg.log
+    state: touch
+    owner: root
+    group: root
+    mode: '0644'
+    access_time: preserve
+    modification_time: preserve
+
+- name: Detect Nginx access log
+  ansible.builtin.stat:
+    path: /var/log/nginx/access.log
+  register: nginx_access_log
+
+- name: Detect Nginx error log
+  ansible.builtin.stat:
+    path: /var/log/nginx/error.log
+  register: nginx_error_log
+
+- name: Detect Docker installation
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: docker_binary
+
+- name: Detect Juice Shop container log
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - --format
+      - "{{ '{{' }}.LogPath{{ '}}' }}"
+      - juice-shop
+  register: juiceshop_log
+  changed_when: false
+  failed_when: false
+  when: docker_binary.stat.exists
+
+- name: Configure Nginx access log collection
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} MCTE NGINX ACCESS LOG -->"
+    insertbefore: '^</ossec_config>'
+    block: |
+      <localfile>
+        <log_format>apache</log_format>
+        <location>/var/log/nginx/access.log</location>
+      </localfile>
+    backup: true
+  when: nginx_access_log.stat.exists
+  notify: Restart Wazuh for application logs
+
+- name: Configure Nginx error log collection
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} MCTE NGINX ERROR LOG -->"
+    insertbefore: '^</ossec_config>'
+    block: |
+      <localfile>
+        <log_format>syslog</log_format>
+        <location>/var/log/nginx/error.log</location>
+      </localfile>
+    backup: true
+  when: nginx_error_log.stat.exists
+  notify: Restart Wazuh for application logs
+
+- name: Configure Juice Shop Docker log collection
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} MCTE JUICESHOP LOG -->"
+    insertbefore: '^</ossec_config>'
+    block: |
+      <localfile>
+        <log_format>json</log_format>
+        <location>/var/lib/docker/containers/*/*-json.log</location>
+      </localfile>
+    backup: true
+  when:
+    - docker_binary.stat.exists
+    - juiceshop_log.rc | default(1) == 0
+    - juiceshop_log.stdout | default('') | length > 0
+  notify: Restart Wazuh for application logs
+
+- name: Validate Wazuh log collection configuration
+  ansible.builtin.command:
+    argv:
+      - /var/ossec/bin/wazuh-logcollector
+      - -t
+  changed_when: false
+
+- name: Apply log collection configuration
+  ansible.builtin.meta: flush_handlers

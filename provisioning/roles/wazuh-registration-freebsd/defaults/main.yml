@@ -1,0 +1,12 @@
+---
+wazuh_manager_address: ""
+wazuh_manager_port: 1514
+wazuh_registration_port: 1515
+wazuh_install_dir: "/var/ossec"
+wazuh_config_file: "/var/ossec/etc/ossec.conf"
+wazuh_client_keys_file: "/var/ossec/etc/client.keys"
+wazuh_agent_auth_binary: "/var/ossec/bin/agent-auth"
+wazuh_agent_rc: "wazuh-agent"
+wazuh_agent_name: "{{ ansible_hostname }}-{{ ansible_machine_id | default(ansible_product_uuid) | regex_replace('[^a-fA-F0-9]', '') | lower | truncate(32, True, '') }}"
+wazuh_connection_timeout: 15
+wazuh_registration_timeout: 60

@@ -1,0 +1,7 @@
+---
+- name: Restart Wazuh for VM identity FreeBSD
+  ansible.builtin.command:
+    argv:
+      - /usr/local/etc/rc.d/wazuh-agent
+      - restart
+  changed_when: true

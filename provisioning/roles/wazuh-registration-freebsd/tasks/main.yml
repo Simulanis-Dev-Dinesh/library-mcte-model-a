@@ -1,0 +1,151 @@
+---
+# FreeBSD / pfSense / OPNsense — same contract as Linux wazuh-registration.
+- name: Disable image firstboot (CyberCZ owns enroll)
+  ansible.builtin.lineinfile:
+    path: /etc/rc.conf
+    regexp: '^wazuh_firstboot_enable='
+    line: 'wazuh_firstboot_enable="NO"'
+    create: true
+
+- name: Validate required Wazuh variables
+  ansible.builtin.assert:
+    that:
+      - wazuh_manager_address | length > 0
+      - wazuh_manager_address != "MANAGER_IP"
+      - wazuh_agent_name | length > 0
+      - wazuh_agent_name | length <= 128
+    fail_msg: "Invalid Manager address or agent name."
+
+- name: Verify Wazuh configuration file
+  ansible.builtin.stat:
+    path: "{{ wazuh_config_file }}"
+  register: wazuh_config
+
+- name: Verify registration utility
+  ansible.builtin.stat:
+    path: "{{ wazuh_agent_auth_binary }}"
+  register: wazuh_auth_binary
+
+- name: Validate installed Wazuh components
+  ansible.builtin.assert:
+    that:
+      - wazuh_config.stat.exists
+      - wazuh_auth_binary.stat.exists
+
+- name: Check existing registration key
+  ansible.builtin.stat:
+    path: "{{ wazuh_client_keys_file }}"
+  register: wazuh_keys
+
+- name: Determine whether registration is required
+  ansible.builtin.set_fact:
+    wazuh_registration_required: >-
+      {{ not wazuh_keys.stat.exists or
+         (wazuh_keys.stat.size | default(0) | int == 0) }}
+
+- name: Verify Manager communication port
+  ansible.builtin.wait_for:
+    host: "{{ wazuh_manager_address }}"
+    port: "{{ wazuh_manager_port }}"
+    timeout: "{{ wazuh_connection_timeout }}"
+    state: started
+
+- name: Verify Manager registration port
+  ansible.builtin.wait_for:
+    host: "{{ wazuh_manager_address }}"
+    port: "{{ wazuh_registration_port }}"
+    timeout: "{{ wazuh_connection_timeout }}"
+    state: started
+  when: wazuh_registration_required | bool
+
+- name: Configure Wazuh Manager address
+  ansible.builtin.replace:
+    path: "{{ wazuh_config_file }}"
+    regexp: '(<address>)\s*[^<]+\s*(</address>)'
+    replace: '\g<1>{{ wazuh_manager_address }}\g<2>'
+    after: '<client>'
+    before: '</client>'
+    backup: true
+  notify: Restart Wazuh Agent FreeBSD
+
+- name: Strip invalid agent_name elements
+  ansible.builtin.lineinfile:
+    path: "{{ wazuh_config_file }}"
+    regexp: '<agent_name>'
+    state: absent
+
+- name: Stop Agent before initial registration
+  ansible.builtin.command:
+    argv:
+      - /usr/local/etc/rc.d/wazuh-agent
+      - stop
+  when: wazuh_registration_required | bool
+  failed_when: false
+  changed_when: true
+
+- name: Automatically register Wazuh Agent
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/timeout
+      - "{{ wazuh_registration_timeout | string }}"
+      - "{{ wazuh_agent_auth_binary }}"
+      - -m
+      - "{{ wazuh_manager_address }}"
+      - -p
+      - "{{ wazuh_registration_port | string }}"
+      - -A
+      - "{{ wazuh_agent_name }}"
+  when: wazuh_registration_required | bool
+  # timeout may be GNU or FreeBSD; fall back without timeout wrapper on failure path
+  register: freebsd_auth
+  failed_when: false
+
+- name: Register without GNU timeout if needed
+  ansible.builtin.command:
+    argv:
+      - "{{ wazuh_agent_auth_binary }}"
+      - -m
+      - "{{ wazuh_manager_address }}"
+      - -p
+      - "{{ wazuh_registration_port | string }}"
+      - -A
+      - "{{ wazuh_agent_name }}"
+  when:
+    - wazuh_registration_required | bool
+    - freebsd_auth.rc | default(1) != 0
+
+- name: Verify registration key was generated
+  ansible.builtin.stat:
+    path: "{{ wazuh_client_keys_file }}"
+  register: wazuh_registered_keys
+
+- name: Confirm successful key generation
+  ansible.builtin.assert:
+    that:
+      - wazuh_registered_keys.stat.exists
+      - wazuh_registered_keys.stat.size | default(0) | int > 0
+    fail_msg: "Wazuh Agent registration key is missing or empty."
+
+- name: Enable Wazuh agent in rc.conf
+  ansible.builtin.lineinfile:
+    path: /etc/rc.conf
+    regexp: '^wazuh_agent_enable='
+    line: 'wazuh_agent_enable="YES"'
+    create: true
+
+- name: Start Wazuh Agent
+  ansible.builtin.command:
+    argv:
+      - /usr/local/etc/rc.d/wazuh-agent
+      - restart
+  changed_when: true
+
+- name: Apply pending configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Display Wazuh configuration summary
+  ansible.builtin.debug:
+    msg:
+      - "Agent name: {{ wazuh_agent_name }}"
+      - "Manager address: {{ wazuh_manager_address }}"
+      - "New registration required: {{ wazuh_registration_required }}"

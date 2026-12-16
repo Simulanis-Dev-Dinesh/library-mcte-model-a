@@ -1,0 +1,5 @@
+---
+- name: Restart Wazuh Agent
+  ansible.builtin.systemd:
+    name: "{{ wazuh_agent_service }}"
+    state: restarted

@@ -1,0 +1,4 @@
+---
+- name: Execute MCTE custom configuration
+  ansible.builtin.include_tasks: custom.yml
+  when: mcte_custom_configuration_enabled | bool

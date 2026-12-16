@@ -1,0 +1,28 @@
+---
+# Manager address must be supplied by the main playbook.
+wazuh_manager_address: ""
+
+# Wazuh communication configuration.
+wazuh_manager_port: 1514
+wazuh_registration_port: 1515
+wazuh_agent_protocol: "tcp"
+
+# Wazuh installation paths.
+wazuh_install_dir: "/var/ossec"
+wazuh_config_file: "/var/ossec/etc/ossec.conf"
+wazuh_client_keys_file: "/var/ossec/etc/client.keys"
+wazuh_agent_auth_binary: "/var/ossec/bin/agent-auth"
+wazuh_agent_service: "wazuh-agent"
+
+# Generate an independent agent identity for each VM.
+wazuh_agent_name: "{{ ansible_hostname }}-{{ ansible_machine_id }}"
+
+# Connectivity verification.
+wazuh_connection_timeout: 10
+wazuh_registration_timeout: 60
+
+# Optional trusted Manager CA certificate path.
+wazuh_manager_ca_path: ""
+
+# Service configuration.
+wazuh_agent_enabled: true

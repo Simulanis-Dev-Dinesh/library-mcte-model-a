@@ -1,0 +1,5 @@
+---
+# Add future application and VM configuration tasks here.
+- name: Custom configuration entry point
+  ansible.builtin.debug:
+    msg: "MCTE custom configuration role initialized."

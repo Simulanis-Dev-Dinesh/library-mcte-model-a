@@ -1,0 +1,8 @@
+---
+mcte_team: ""
+mcte_arena_id: ""
+mcte_sandbox_id: ""
+mcte_exercise_id: ""
+mcte_vm_id: ""
+wazuh_config_file: 'C:\Program Files (x86)\ossec-agent\ossec.conf'
+wazuh_agent_service: WazuhSvc

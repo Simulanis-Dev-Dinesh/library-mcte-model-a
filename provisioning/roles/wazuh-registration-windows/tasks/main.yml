@@ -1,0 +1,97 @@
+---
+# Windows-User-Workstation — CyberCZ pool enroll (WinRM).
+- name: Validate required Wazuh variables
+  ansible.builtin.assert:
+    that:
+      - wazuh_manager_address | length > 0
+      - wazuh_manager_address != "MANAGER_IP"
+    fail_msg: "Invalid Manager address."
+
+- name: Ensure Wazuh agent directory exists
+  ansible.windows.win_stat:
+    path: "{{ wazuh_agent_dir }}"
+  register: wazuh_dir
+
+- name: Fail if agent not baked into image
+  ansible.builtin.assert:
+    that:
+      - wazuh_dir.stat.exists
+    fail_msg: "Wazuh agent not installed in Windows image."
+
+- name: Disable leftover firstboot scheduled task
+  ansible.windows.win_shell: |
+    $t = Get-ScheduledTask -TaskName 'WazuhAgentFirstboot' -ErrorAction SilentlyContinue
+    if ($t) { Disable-ScheduledTask -TaskName 'WazuhAgentFirstboot' | Out-Null }
+  changed_when: false
+
+- name: Check existing registration key
+  ansible.windows.win_stat:
+    path: "{{ wazuh_client_keys_file }}"
+  register: wazuh_keys
+
+- name: Determine whether registration is required
+  ansible.builtin.set_fact:
+    wazuh_registration_required: >-
+      {{ not wazuh_keys.stat.exists or
+         (wazuh_keys.stat.size | default(0) | int == 0) }}
+
+- name: Set manager address in ossec.conf
+  ansible.windows.win_shell: |
+    $cfg = '{{ wazuh_config_file }}'
+    $mgr = '{{ wazuh_manager_address }}'
+    [xml]$xml = Get-Content -Path $cfg
+    $addr = $xml.ossec_config.client.server.address
+    if ($null -ne $addr) {
+      if ($addr -is [System.Xml.XmlElement]) { $addr.InnerText = $mgr }
+      else {
+        $node = $xml.SelectSingleNode('/ossec_config/client/server/address')
+        if ($node) { $node.InnerText = $mgr }
+      }
+      $xml.Save($cfg)
+    }
+    # strip invalid agent_name if present
+    $raw = Get-Content -Path $cfg -Raw
+    $raw = [regex]::Replace($raw, '(?s)\s*<agent_name>.*?</agent_name>', '')
+    Set-Content -Path $cfg -Value $raw -Encoding UTF8
+
+- name: Stop Wazuh service before registration
+  ansible.windows.win_service:
+    name: "{{ wazuh_agent_service }}"
+    state: stopped
+    start_mode: manual
+  when: wazuh_registration_required | bool
+  failed_when: false
+
+- name: Register Wazuh agent
+  ansible.windows.win_shell: |
+    $auth = '{{ wazuh_agent_auth_binary }}'
+    $mgr = '{{ wazuh_manager_address }}'
+    $port = '{{ wazuh_registration_port }}'
+    $name = '{{ wazuh_agent_name }}'
+    & $auth -m $mgr -p $port -A $name
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  when: wazuh_registration_required | bool
+
+- name: Verify registration key
+  ansible.windows.win_stat:
+    path: "{{ wazuh_client_keys_file }}"
+  register: wazuh_registered_keys
+
+- name: Confirm key present
+  ansible.builtin.assert:
+    that:
+      - wazuh_registered_keys.stat.exists
+      - wazuh_registered_keys.stat.size | default(0) | int > 0
+
+- name: Enable and start Wazuh service
+  ansible.windows.win_service:
+    name: "{{ wazuh_agent_service }}"
+    start_mode: auto
+    state: started
+
+- name: Display summary
+  ansible.builtin.debug:
+    msg:
+      - "Agent name: {{ wazuh_agent_name }}"
+      - "Manager: {{ wazuh_manager_address }}"
+      - "Registration required: {{ wazuh_registration_required }}"

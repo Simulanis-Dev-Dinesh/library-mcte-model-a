@@ -1,0 +1,59 @@
+---
+# Vulnerable blue DMZ host — adapted from cyberrangecz/library-demo-training server role.
+# Gives Red a concrete target (telnet + weak sudo) inside the shared Blue enclave.
+
+- name: Add practice user and set password
+  ansible.builtin.user:
+    name: "{{ username }}"
+    password: "{{ password | password_hash('sha512') }}"
+    shell: /bin/bash
+
+- name: Install telnet packages
+  ansible.builtin.apt:
+    pkg:
+      - telnetd
+    update_cache: true
+
+- name: Change Telnet port
+  ansible.builtin.replace:
+    path: /etc/services
+    regexp: '23/tcp'
+    replace: "{{ telnet_port }}/tcp"
+
+- name: Install xinetd
+  ansible.builtin.apt:
+    name: xinetd
+
+- name: Install xinetd telnet service file
+  ansible.builtin.copy:
+    src: telnet
+    dest: /etc/xinetd.d/telnet
+    owner: root
+    mode: "0644"
+  notify: restart xinetd
+
+- name: Create privilege-escalation vulnerability
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers
+    line: "{{ username }} ALL=(ALL) /usr/bin/less /home/{{ username }}/flag.txt"
+    validate: "visudo -cf %s"
+
+- name: Place user flag
+  ansible.builtin.copy:
+    dest: "/home/{{ username }}/flag.txt"
+    owner: "{{ username }}"
+    content: "{{ flag }}\n"
+    mode: "0600"
+
+- name: Place root flag
+  ansible.builtin.copy:
+    dest: /root/flag.txt
+    owner: root
+    content: "{{ flag_2 }}\n"
+    mode: "0600"
+
+- name: Map red attacker hostname for convenience
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "10.50.20.10 attacker"
+    regexp: '^\S+\s+attacker\s*$'

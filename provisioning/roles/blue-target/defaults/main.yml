@@ -1,0 +1,5 @@
+username: alice
+password: alice
+telnet_port: 23
+flag: "FLAG{replace-me-blue}"
+flag_2: "FLAG{replace-me-root}"

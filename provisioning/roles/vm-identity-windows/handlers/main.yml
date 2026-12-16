@@ -1,0 +1,5 @@
+---
+- name: Restart Wazuh for VM identity Windows
+  ansible.windows.win_service:
+    name: "{{ wazuh_agent_service }}"
+    state: restarted

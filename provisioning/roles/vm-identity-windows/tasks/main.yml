@@ -1,0 +1,54 @@
+---
+- name: Validate VM metadata
+  ansible.builtin.assert:
+    that:
+      - mcte_team in ['Red', 'Blue']
+      - mcte_arena_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_sandbox_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_exercise_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_vm_id is match('^[a-zA-Z0-9_.-]+$')
+    fail_msg: "Missing or invalid MCTE VM metadata."
+
+- name: Ensure MCTE directory
+  ansible.windows.win_file:
+    path: 'C:\ProgramData\mcte'
+    state: directory
+
+- name: Store VM identity
+  ansible.windows.win_copy:
+    dest: 'C:\ProgramData\mcte\vm-identity.json'
+    content: |
+      {{
+        {
+          'team': mcte_team,
+          'arena_id': mcte_arena_id,
+          'sandbox_id': mcte_sandbox_id,
+          'exercise_id': mcte_exercise_id,
+          'vm_id': mcte_vm_id,
+          'hostname': ansible_hostname | default(inventory_hostname)
+        } | to_nice_json
+      }}
+
+- name: Inject Wazuh identity labels
+  ansible.windows.win_shell: |
+    $cfg = '{{ wazuh_config_file }}'
+    $block = @"
+    <!-- BEGIN MCTE VM IDENTITY -->
+    <labels>
+      <label key="team">{{ mcte_team }}</label>
+      <label key="arena_id">{{ mcte_arena_id }}</label>
+      <label key="sandbox_id">{{ mcte_sandbox_id }}</label>
+      <label key="exercise_id">{{ mcte_exercise_id }}</label>
+      <label key="vm_id">{{ mcte_vm_id }}</label>
+    </labels>
+    <!-- END MCTE VM IDENTITY -->
+    "@
+    $raw = Get-Content -Path $cfg -Raw
+    $raw = [regex]::Replace($raw, '(?s)\s*<!-- BEGIN MCTE VM IDENTITY -->.*?<!-- END MCTE VM IDENTITY -->\s*', "`r`n")
+    if ($raw -notmatch '</ossec_config>') { throw 'ossec.conf missing closing tag' }
+    $raw = $raw -replace '</ossec_config>', ($block + "`r`n</ossec_config>")
+    Set-Content -Path $cfg -Value $raw -Encoding UTF8
+  notify: Restart Wazuh for VM identity Windows
+
+- name: Apply identity
+  ansible.builtin.meta: flush_handlers

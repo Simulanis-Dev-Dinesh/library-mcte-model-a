@@ -1,0 +1,71 @@
+---
+- name: Validate VM metadata
+  ansible.builtin.assert:
+    that:
+      - mcte_team in ['Red', 'Blue']
+      - mcte_arena_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_sandbox_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_exercise_id is match('^[a-zA-Z0-9_.-]+$')
+      - mcte_vm_id is match('^[a-zA-Z0-9_.-]+$')
+    fail_msg: "Missing or invalid MCTE VM metadata."
+
+- name: Create MCTE configuration directory
+  ansible.builtin.file:
+    path: /etc/mcte
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Store VM identity locally
+  ansible.builtin.copy:
+    dest: /etc/mcte/vm-identity.json
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      {{
+        {
+          'team': mcte_team,
+          'arena_id': mcte_arena_id,
+          'sandbox_id': mcte_sandbox_id,
+          'exercise_id': mcte_exercise_id,
+          'vm_id': mcte_vm_id,
+          'hostname': ansible_hostname
+        } | to_nice_json
+      }}
+
+- name: Configure Wazuh identity labels
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} MCTE VM IDENTITY -->"
+    insertbefore: '^</ossec_config>'
+    backup: true
+    block: |
+      <labels>
+        <label key="team">{{ mcte_team }}</label>
+        <label key="arena_id">{{ mcte_arena_id }}</label>
+        <label key="sandbox_id">{{ mcte_sandbox_id }}</label>
+        <label key="exercise_id">{{ mcte_exercise_id }}</label>
+        <label key="vm_id">{{ mcte_vm_id }}</label>
+      </labels>
+  notify: Restart Wazuh for VM identity
+
+- name: Validate Wazuh configuration
+  ansible.builtin.command:
+    argv:
+      - /var/ossec/bin/wazuh-agentd
+      - -t
+  changed_when: false
+
+- name: Apply VM identity configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Display assigned VM identity
+  ansible.builtin.debug:
+    msg:
+      - "Team: {{ mcte_team }}"
+      - "Arena-ID: {{ mcte_arena_id }}"
+      - "Sandbox-ID: {{ mcte_sandbox_id }}"
+      - "Exercise-ID: {{ mcte_exercise_id }}"
+      - "VM-ID: {{ mcte_vm_id }}"

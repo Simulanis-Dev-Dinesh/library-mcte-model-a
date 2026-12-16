@@ -1,0 +1,141 @@
+---
+# MCTE Model A provisioning
+# - One sandbox / arena for the Red+Blue pair
+# - Blue hosts tagged mcte_team=Blue (shared by up to 4 Blue players)
+# - Red hosts tagged mcte_team=Red (shared by up to 4 Red players)
+
+- name: Configure restricted Wazuh network connectivity
+  hosts: man
+  become: true
+  gather_facts: true
+  vars:
+    wazuh_manager_address: "10.10.1.17"
+    wazuh_allowed_ports:
+      - "1514"
+      - "1515"
+    sandbox_ingress_interface: "ens5"
+  tasks:
+    - name: Identify outgoing interface towards Wazuh Manager
+      ansible.builtin.command:
+        cmd: "ip -4 route get {{ wazuh_manager_address }}"
+      register: wazuh_route
+      changed_when: false
+
+    - name: Identify Wazuh outgoing interface
+      ansible.builtin.set_fact:
+        wazuh_out_interface: "{{ wazuh_route.stdout | regex_search('(?<=dev )[^ ]+') }}"
+
+    - name: Validate network interfaces
+      ansible.builtin.assert:
+        that:
+          - sandbox_ingress_interface in ansible_interfaces
+          - wazuh_out_interface in ansible_interfaces
+          - sandbox_ingress_interface != wazuh_out_interface
+          - ansible_facts.default_ipv4.interface == wazuh_out_interface
+
+    - name: Allow restricted Wazuh communication
+      ansible.builtin.iptables:
+        table: filter
+        chain: FORWARD
+        action: insert
+        rule_num: 1
+        in_interface: "{{ sandbox_ingress_interface }}"
+        out_interface: "{{ wazuh_out_interface }}"
+        destination: "{{ wazuh_manager_address }}/32"
+        protocol: tcp
+        destination_port: "{{ item }}"
+        ctstate:
+          - NEW
+          - ESTABLISHED
+        jump: ACCEPT
+        comment: "MCTE restricted Wazuh connectivity"
+        state: present
+      loop: "{{ wazuh_allowed_ports }}"
+
+    - name: Allow established Wazuh response traffic
+      ansible.builtin.iptables:
+        table: filter
+        chain: FORWARD
+        action: insert
+        rule_num: 1
+        in_interface: "{{ wazuh_out_interface }}"
+        out_interface: "{{ sandbox_ingress_interface }}"
+        source: "{{ wazuh_manager_address }}/32"
+        protocol: tcp
+        source_port: "{{ item }}"
+        ctstate:
+          - ESTABLISHED
+        jump: ACCEPT
+        comment: "MCTE Wazuh response traffic"
+        state: present
+      loop: "{{ wazuh_allowed_ports }}"
+
+- name: Disable QXL on Debian-family nodes
+  hosts: routers:hosts
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Include disable-qxl
+      ansible.builtin.include_role:
+        name: disable-qxl
+      when: ansible_os_family == "Debian"
+
+- name: Provision Blue Linux hosts (shared Blue enclave)
+  hosts: blue-linux
+  become: true
+  gather_facts: true
+  vars:
+    wazuh_manager_address: "10.10.1.17"
+    mcte_team: "Blue"
+    mcte_arena_id: "ARENA-MODEL-A-001"
+    mcte_sandbox_id: "SANDBOX-MODEL-A-001"
+    mcte_exercise_id: "EXERCISE-MODEL-A-001"
+    mcte_vm_id: "{{ ansible_machine_id }}"
+  roles:
+    - role: user-access
+      user_access_username: user
+      user_access_password: Password123
+      user_access_sudo: true
+    - wazuh-registration
+    - application-logs
+    - vm-identity
+    - custom-configuration
+
+- name: Harden Blue DMZ target (demo vulnerable service)
+  hosts: blue-targets
+  become: true
+  gather_facts: true
+  roles:
+    - role: blue-target
+      telnet_port: "{{ telnet_port }}"
+      flag: "{{ alice_flag }}"
+      flag_2: "{{ root_flag }}"
+
+- name: Provision Red Linux hosts (shared Red / C2)
+  hosts: red-linux
+  become: true
+  gather_facts: true
+  vars:
+    wazuh_manager_address: "10.10.1.17"
+    mcte_team: "Red"
+    mcte_arena_id: "ARENA-MODEL-A-001"
+    mcte_sandbox_id: "SANDBOX-MODEL-A-001"
+    mcte_exercise_id: "EXERCISE-MODEL-A-001"
+    mcte_vm_id: "{{ ansible_machine_id }}"
+  roles:
+    - role: user-access
+      user_access_username: user
+      user_access_password: Password123
+      user_access_sudo: true
+    - wazuh-registration
+    - application-logs
+    - vm-identity
+    - custom-configuration
+    - red-tools
+
+- name: Set up command logging on hosts
+  hosts: hosts
+  become: true
+  roles:
+    - role: sandbox-logging
+      slf_destination_port: '{% if hostvars["man"] is defined -%} 514 {%- else -%} 515 {%- endif %}'

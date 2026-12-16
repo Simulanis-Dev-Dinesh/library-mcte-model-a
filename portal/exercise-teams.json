@@ -1,0 +1,20 @@
+{
+  "id": "exercise-mcte-model-a-cdx",
+  "name": "MCTE Model A — Red vs Blue CDX",
+  "description": "One shared arena: Blue enclave (4 players) and Red/C2 (4 players) use the same CyberRangeCZ sandbox via Guacamole/SSH.",
+  "categoryLabel": "Cyber exercise",
+  "arenaId": "Formation HQ Arena",
+  "durationMinutes": 120,
+  "participantTeams": [
+    { "id": "blue-team", "labelKey": "NAV_BLUE_TEAM", "limit": 4 },
+    { "id": "red-team", "labelKey": "NAV_RED_TEAM", "limit": 4 }
+  ],
+  "sandboxDefinitionHint": {
+    "url": "https://github.com/Simulanis-Dev-Dinesh/library-mcte-model-a.git",
+    "revision": "main",
+    "model": "A",
+    "poolSize": 1,
+    "notes": "Allocate one sandbox per concurrent exercise. All Blue seats open the same blue hosts; all Red seats open the same red hosts."
+  },
+  "status": "Published"
+}

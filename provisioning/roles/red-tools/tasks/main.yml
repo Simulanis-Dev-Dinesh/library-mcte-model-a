@@ -1,0 +1,22 @@
+---
+# Lightweight attacker tooling on Red hosts (shared by all Red players).
+
+- name: Install red-team utility packages
+  ansible.builtin.apt:
+    pkg:
+      - nmap
+      - hydra
+      - netcat-openbsd
+      - tcpdump
+      - curl
+      - python3
+    update_cache: true
+
+- name: Map blue targets in /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} MCTE MODEL-A BLUE TARGETS"
+    block: |
+      10.50.10.10 web-portal
+      10.50.11.20 siem
+      10.50.11.30 analyst
