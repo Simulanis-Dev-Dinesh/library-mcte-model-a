@@ -94,6 +94,17 @@
     wazuh_registration_required: false
   when: not (wazuh_manager_reachable | bool)
 
+- name: Leave prebaked agent config when Manager is offline
+  ansible.builtin.debug:
+    msg: >-
+      Wazuh Manager {{ wazuh_manager_address }} unreachable;
+      skipping enrollment and manager-address migration.
+  when: not (wazuh_manager_reachable | bool)
+
+- name: Stop soft-skip hosts (image may keep a foreign Manager address)
+  ansible.builtin.meta: end_host
+  when: not (wazuh_manager_reachable | bool)
+
 - name: Read existing Manager address
   ansible.builtin.command:
     argv:
