@@ -19,6 +19,16 @@
       - wazuh-agent
   register: wazuh_package
   changed_when: false
+  failed_when: false
+
+- name: Skip role when Wazuh Agent is not installed
+  ansible.builtin.debug:
+    msg: "wazuh-agent package not installed; skipping registration."
+  when: wazuh_package.rc | default(1) | int != 0
+
+- name: End host when Wazuh Agent is not installed
+  ansible.builtin.meta: end_host
+  when: wazuh_package.rc | default(1) | int != 0
 
 - name: Verify Wazuh configuration file
   ansible.builtin.stat:
